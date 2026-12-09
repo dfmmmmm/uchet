@@ -173,3 +173,10 @@ export function usernameOf(contact) {
   const m = String(contact || '').trim().match(/^(?:@|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/)([A-Za-z][A-Za-z0-9_]{3,31})\/?$/);
   return m ? m[1] : '';
 }
+
+/** «Вставить из буфера»: из буфера берём только ник или ссылку на профиль → «@ник». Остальное (телефон, текст,
+ *  ссылки на группы и сообщения) — '' и подсказка; в буфер мы ничего не пишем и никуда его не отправляем. */
+export function nickFromPaste(raw) {
+  const nick = usernameOf(String(raw ?? '').replace(/[​-‍﻿]/g, ''));
+  return nick ? `@${nick}` : '';
+}

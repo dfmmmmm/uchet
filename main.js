@@ -205,6 +205,25 @@ function seg(options, value, onPick) {
   draw(value);
   return box;
 }
+/** Поле контакта: подсказка, как взять ник, и кнопка «Вставить из буфера» (только по тапу, только ник или t.me-ссылка). */
+const PASTE_HOW = 'Откройте профиль человека в Telegram → скопируйте имя пользователя или ссылку → вернитесь и нажмите «Вставить из буфера».';
+function contactField(text, input, hint, how = true) {
+  const paste = action('Вставить из буфера', 'light paste', async () => {
+    let raw;
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('нет буфера');
+      raw = await navigator.clipboard.readText();
+    } catch (e) {
+      return toast('Нет доступа к буферу — вставьте вручную: долгое нажатие в поле → «Вставить».');
+    }
+    if (!String(raw || '').trim()) return toast('Буфер пуст. Скопируйте имя пользователя (@ник) в профиле Telegram.');
+    const nick = T.nickFromPaste(raw);
+    if (!nick) return toast('В буфере не ник Telegram. Нужно имя пользователя (@ник) или ссылка t.me/ник из профиля.');
+    input.value = nick;
+    return toast(`Вставлено: ${nick}`);
+  });
+  return [...field(text, input, null), paste, h('p', { class: 'muted small' }, [how ? PASTE_HOW : '', hint || ''].filter(Boolean).join(' '))];
+}
 function check(text, value, onChange) {
   const input = h('input', { type: 'checkbox', checked: value });
   input.addEventListener('change', () => onChange(input.checked));
@@ -500,8 +519,8 @@ function studentForm(id) {
     title: id ? 'Изменить ученика' : 'Новый ученик',
     body: [
       field('Имя ученика', name),
-      field('Родитель — контакт в Telegram', parent, 'Ник (@masha_k или t.me/masha_k): «Поделиться» сразу откроет его чат. Без ника — выбор чата.'),
-      field('Ученик — контакт в Telegram (необязательно)', child, 'Без контакта ученика кнопка «Отправить ученику» скрыта.'),
+      contactField('Родитель — контакт в Telegram', parent, 'Ник вводится один раз: дальше «Поделиться» сразу откроет его чат. Без ника — каждый раз выбор чата.'),
+      contactField('Ученик — контакт в Telegram (необязательно)', child, 'Ник — так же, как у родителя. Без контакта ученика кнопка «Отправить ученику» скрыта.', false),
       field('Ссылка на урок (Meet, Zoom…)', link),
       h('label', {}, 'Кому слать по умолчанию'),
       seg([['parent', 'родителю'], ['child', 'ученику'], ['both', 'обоим']], remind, (v) => (remind = v)),
