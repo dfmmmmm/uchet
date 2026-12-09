@@ -3,7 +3,7 @@
 // только изменённые корзины. Корзина пишется атомарно: сначала куски нового поколения, потом заголовок, потом
 // старые куски удаляются — обрыв посередине оставляет прежние данные целыми (К9). Перед записью сверяются
 // заголовки: если другое устройство успело записать своё, сохранение не затирает его, а просит обновить.
-import { emptyState, STATUS } from './rules.js';
+import { CONSENT_VERSION, emptyState, STATUS } from './rules.js';
 
 export const LIMITS = { keys: 1024, value: 4096, key: 128 };
 export const CHUNK = 4000;
@@ -85,7 +85,7 @@ export function normalize(raw) {
     minutes: [30, 45, 60, 90, 120].includes(c.minutes) ? c.minutes : base.cfg.minutes,
     cancelHours: isInt(c.cancelHours) && c.cancelHours <= 72 ? c.cancelHours : base.cfg.cancelHours,
     keepMonths: isInt(c.keepMonths) && c.keepMonths >= 1 && c.keepMonths <= 36 ? c.keepMonths : base.cfg.keepMonths,
-    whereStored: Boolean(c.whereStored), backupAt: isInt(c.backupAt) ? c.backupAt : 0,
+    backupAt: isInt(c.backupAt) ? c.backupAt : 0,
     next: isInt(c.next) ? c.next : 1,
   };
   const seen = new Set();
@@ -93,7 +93,9 @@ export function normalize(raw) {
   const students = raw.students.filter((x) => x && uniq(x) && typeof x.name === 'string' && x.name).map((x) => ({
     id: x.id, name: x.name, parent: str(x.parent), child: str(x.child), link: str(x.link),
     remind: ['parent', 'child', 'both'].includes(x.remind) && x.child ? x.remind : 'parent', gradeChild: Boolean(x.gradeChild),
-    consent: x.consent && isInt(x.consent.at) && ['parent', 'self'].includes(x.consent.by) ? { at: x.consent.at, by: x.consent.by } : null,
+    // v — редакция текста согласия; у отметок до появления редакций — 1.
+    consent: x.consent && isInt(x.consent.at) && ['parent', 'self'].includes(x.consent.by)
+      ? { at: x.consent.at, by: x.consent.by, v: isInt(x.consent.v) && x.consent.v >= 1 && x.consent.v <= CONSENT_VERSION ? x.consent.v : 1 } : null,
     created: isInt(x.created) ? x.created : 0,
   }));
   const sids = new Set(students.map((x) => x.id));

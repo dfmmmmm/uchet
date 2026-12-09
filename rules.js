@@ -7,6 +7,8 @@ import { addDays, deviceTz, label, monday, shortDay, toTs, validTz, ymdOf } from
 export class Refused extends Error {}
 
 export const STATUS = { booked: 'b', done: 'd', free: 'f', late: 'l', forgiven: 'g' };
+/** Редакция текста согласия (texts.js → consentText). 1 — до 9.12.2026; 2 — «Кто видит» с Telegram, «Где хранится» всегда, данные с темами и оценками. */
+export const CONSENT_VERSION = 2;
 const CHARGED = new Set([STATUS.done, STATUS.late]);
 const LIMIT = { name: 60, contact: 100, link: 300, text: 1000, topic: 200 };
 
@@ -15,7 +17,7 @@ export function emptyState(tz = deviceTz()) {
     v: 1,
     cfg: {
       tz: validTz(tz) ? tz : 'UTC', name: '', address: '', contact: '', minutes: 60, cancelHours: 24, keepMonths: 6,
-      whereStored: false, backupAt: 0, next: 1,
+      backupAt: 0, next: 1,
     },
     students: [], packages: [], lessons: [], reports: [],
   };
@@ -54,7 +56,6 @@ export function setSettings(s, f) {
     if (!(+f.keepMonths >= 1 && +f.keepMonths <= 36)) throw new Refused('срок хранения — от 1 до 36 мес.');
     c.keepMonths = Math.round(+f.keepMonths);
   }
-  if ('whereStored' in f) c.whereStored = Boolean(f.whereStored); // абзац «Где хранится» в согласии
   if ('tz' in f) {
     if (!validTz(f.tz)) throw new Refused('неизвестный часовой пояс');
     c.tz = f.tz;
@@ -108,7 +109,8 @@ export function deleteStudent(s, id) {
   s.reports = s.reports.filter((x) => x.sid !== id);
 }
 
-/** К12: отметка «Согласие получено» с датой и кто дал; null — снять (при отзыве). */
+/** К12: отметка «Согласие получено» с датой, кто дал и на какую редакцию текста (v); null — снять (при отзыве).
+ *  Отметку ставят после ответа на текущий текст, поэтому v по умолчанию — CONSENT_VERSION. */
 export function setConsent(s, id, consent) {
   const st = student(s, id);
   if (!consent) {
@@ -116,8 +118,13 @@ export function setConsent(s, id, consent) {
     return;
   }
   if (!['parent', 'self'].includes(consent.by)) throw new Refused('согласие дал родитель или сам ученик (16+)');
-  st.consent = { at: Math.floor(consent.at), by: consent.by };
+  const v = consent.v ?? CONSENT_VERSION;
+  if (!Number.isInteger(v) || v < 1 || v > CONSENT_VERSION) throw new Refused('неизвестная редакция текста согласия');
+  st.consent = { at: Math.floor(consent.at), by: consent.by, v };
 }
+
+/** Согласие дано на прежний текст — стоит отправить новый и обновить отметку. */
+export const consentOutdated = (st) => Boolean(st.consent) && st.consent.v < CONSENT_VERSION;
 
 // ── пакеты, остаток, долг ────────────────────────────────────────────────────
 export function newPackage(s, sid, size, now) {

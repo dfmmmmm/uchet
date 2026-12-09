@@ -553,7 +553,8 @@ function cardScreen(id) {
       remindSeg,
       st.child ? check('Слать оценку и ученику (только в «Похвале»)', st.gradeChild, (v) => change((x) => R.updateStudent(x, id, { gradeChild: v }))) : null,
       h('h2', {}, 'Согласие'),
-      card(st.consent ? h('p', {}, `Получено ${dm(st.consent.at)} · дал ${st.consent.by === 'self' ? 'сам ученик' : 'родитель'}`)
+      card(st.consent ? h('p', {}, `Получено ${dm(st.consent.at)} · дал ${st.consent.by === 'self' ? 'сам ученик' : 'родитель'}`,
+        R.consentOutdated(st) ? h('span', { class: 'muted' }, ' · на прежний текст') : null)
         : h('p', {}, h('span', { class: 'badge bad' }, 'нет согласия')),
       plainBtn(st.consent ? 'Согласие' : 'Отправить согласие', () => go(`/consent/${id}`), 'light wide')),
       h('h2', {}, 'История'),
@@ -731,27 +732,30 @@ function consentScreen(id) {
     err = e.message;
   }
   const date = h('input', { type: 'date', value: today() });
-  let by = 'parent';
+  let by = st.consent ? st.consent.by : 'parent';
+  const outdated = R.consentOutdated(st);
+  const form = (label) => [field('Дата ответа «Согласен»', date), h('label', {}, 'Согласие дал'),
+    seg([['parent', 'родитель'], ['self', 'сам ученик (16+)']], by, (v) => (by = v)),
+    action(label, 'wide', () => {
+      if (!date.value) return toast('Укажите дату.');
+      if (change((x) => R.setConsent(x, id, { at: toTs(date.value, '12:00', tz()), by }))[0]) toast('Отметка поставлена.');
+      return undefined;
+    })];
   const mark = st.consent
-    ? [h('p', {}, `Согласие получено ${dm(st.consent.at)} · дал ${st.consent.by === 'self' ? 'сам ученик' : 'родитель'}.`),
+    ? [h('p', {}, `Согласие получено ${dm(st.consent.at)} · дал ${st.consent.by === 'self' ? 'сам ученик' : 'родитель'} · редакция текста ${st.consent.v}.`),
+      outdated ? h('div', { class: 'note' }, 'Согласие получено на прежний текст. Отправьте новый текст и, когда придёт ответ «Согласен», обновите отметку.') : null,
+      ...(outdated ? form('Обновить отметку') : []),
       action('Снять отметку (согласие отозвано)', 'light wide', () => {
         if (!change((x) => R.setConsent(x, id, null))[0]) return;
         sheet(h('h1', {}, 'Отметка снята'), h('p', {}, 'Если согласие отозвано, данные ученика нужно удалить (в течение 15 дней). Удалить ученика сейчас?'),
           h('div', { class: 'btns' }, plainBtn('Удалить ученика', () => deleteStudentSheet(id), 'danger'), plainBtn('Не сейчас', () => closeSheets())));
       })]
-    : [field('Дата ответа «Согласен»', date), h('label', {}, 'Согласие дал'),
-      seg([['parent', 'родитель'], ['self', 'сам ученик (16+)']], by, (v) => (by = v)),
-      action('Согласие получено', 'wide', () => {
-        if (!date.value) return toast('Укажите дату.');
-        if (change((x) => R.setConsent(x, id, { at: toTs(date.value, '12:00', tz()), by }))[0]) toast('Отметка поставлена.');
-        return undefined;
-      })];
+    : form('Согласие получено');
   return {
     title: 'Согласие родителя',
     body: [
       h('p', { class: 'muted' }, st.name),
       err ? h('div', { class: 'note bad' }, err, ' ', plainBtn('Настройки', () => go('/settings'))) : card(h('div', { class: 'preview' }, text)),
-      check('Абзац «Где хранится» (серверы Telegram за границей)', s.cfg.whereStored, (v) => change((x) => R.setSettings(x, { whereStored: v }))),
       text ? h('div', { class: 'btns' }, action('Отправить родителю', '', () => share(text, st.parent)), action('Скопировать', 'light', () => copy(text))) : null,
       h('p', { class: 'muted small' }, 'Дождитесь ответа «Согласен» и поставьте отметку ниже.'),
       h('h2', {}, 'Отметка в карточке'),
@@ -759,7 +763,7 @@ function consentScreen(id) {
       h('h2', {}, 'Правила'),
       card(h('ul', { class: 'small' },
         h('li', {}, 'Адрес обязателен: контакт его не заменяет. Без адреса согласие не отправляется.'),
-        h('li', {}, 'Ответ «Согласен» родитель может удалить — сделайте скриншот; отметка с датой хранится в карточке.'),
+        h('li', {}, 'Ответ «Согласен» остаётся в вашем чате — не удаляйте его. Родитель может удалить его у себя — сделайте скриншот; отметка с датой и редакцией текста хранится в карточке.'),
         h('li', {}, 'Ученику 16 лет и старше согласие даёт он сам: «Согласие дал — сам ученик».'),
         h('li', {}, 'Не вносите здоровье, диагнозы, поведение, религию и другие особые данные.'),
         h('li', {}, `Срок хранения после занятий — ${s.cfg.keepMonths} мес.; меняется в настройках.`))),
